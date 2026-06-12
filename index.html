@@ -150,7 +150,7 @@
     *{transition:none!important}
   }
   /* ---- Buscar / Analizar ---- */
-  .searchrow{display:grid;grid-template-columns:1.2fr 1.6fr 1fr;gap:14px;margin-bottom:18px}
+  .searchrow{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-bottom:18px}
   .toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px;flex-wrap:wrap}
   .count{font-size:13px;color:var(--muted);font-weight:600}
   .toolbar .grp{display:flex;gap:10px}
@@ -271,6 +271,16 @@
           <span class="err">Falta la localidad.</span>
         </div>
         <div class="field">
+          <label for="local">Local / Obra <span class="req">*</span></label>
+          <select id="local" name="local" onchange="toggleOtro('local')"><option value="">Elegí un local</option></select>
+          <span class="err">Elegí un local u obra.</span>
+        </div>
+        <div class="field extra" id="extra-local">
+          <label for="local_otro">Especificá el local/obra <span class="req">*</span></label>
+          <input id="local_otro" placeholder="¿Cuál?">
+          <span class="err">Especificá el local u obra.</span>
+        </div>
+        <div class="field">
           <label for="rubro">Rubro <span class="req">*</span></label>
           <select id="rubro" name="rubro" onchange="toggleOtro('rubro')"><option value="">Elegí un rubro</option></select>
           <span class="err">Elegí un rubro.</span>
@@ -356,7 +366,7 @@
     <p class="lead">Filtrá por rubro o provincia, o buscá por nombre, empresa o localidad.</p>
 
     <div class="searchrow">
-      <div class="field">
+      <div class="field" style="grid-column:1/-1">
         <label for="q">Buscar</label>
         <input id="q" placeholder="Nombre, empresa o localidad" oninput="render()">
       </div>
@@ -367,6 +377,10 @@
       <div class="field">
         <label for="f-prov">Provincia</label>
         <select id="f-prov" onchange="render()"><option value="">Todas</option></select>
+      </div>
+      <div class="field">
+        <label for="f-local">Sucursal</label>
+        <select id="f-local" onchange="render()"><option value="">Todas las sucursales</option></select>
       </div>
     </div>
 
@@ -450,6 +464,13 @@ const CONFIG = {
     "Entre Ríos","Formosa","Jujuy","La Pampa","La Rioja","Mendoza","Misiones",
     "Neuquén","Río Negro","Salta","San Juan","San Luis","Santa Cruz","Santa Fe",
     "Santiago del Estero","Tierra del Fuego","Tucumán"
+  ],
+
+  LOCALES: [
+    "Todas","Scuderia Ctes","Scuderia Resistencia","Dallas Ctes","Dallas Resistencia","Kia",
+    "Meucci","Alliance Ctes","Alliance Resistencia","Meucci Motos 3 de Abril","Benelli",
+    "Royal Ctes","Royal Resistencia","Meucci Motos Italia","Meucci Motos Juan b justo",
+    "Meucci Motos ruta 11","MG"
   ]
 };
 
@@ -469,6 +490,7 @@ function fill(selId, arr){
 function poblarSelectsAlta(){
   fill("rubro", [...CONFIG.RUBROS].sort((a,b)=>a.localeCompare(b,"es")));
   fill("forma", [...CONFIG.FORMAS_PAGO]);
+  fill("local", [...CONFIG.LOCALES]);
 }
 poblarSelectsAlta();
 (function(){ const s=document.getElementById("provincia");
@@ -542,7 +564,7 @@ const onlyDigits = s => String(s==null?"":s).replace(/\D/g,"");
 
 function validate(){
   let ok=true;
-  const need = ["quien","nombre","empresa","cel","provincia","localidad","rubro","forma","plazo"];
+  const need = ["quien","nombre","empresa","cel","provincia","localidad","local","rubro","forma","plazo"];
   need.forEach(id=>{
     const el=document.getElementById(id);
     const bad = !el.value.trim();
@@ -551,6 +573,7 @@ function validate(){
   const mail=document.getElementById("mail");
   if(mail.value.trim()){ const b=!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail.value.trim()); setError("mail",b); if(b)ok=false; }
   else setError("mail",false);
+  if(document.getElementById("local").value==="Otro"){ const b=!document.getElementById("local_otro").value.trim(); setError("local_otro",b); if(b)ok=false; }
   if(document.getElementById("rubro").value==="Otro"){ const b=!document.getElementById("rubro_otro").value.trim(); setError("rubro_otro",b); if(b)ok=false; }
   if(document.getElementById("forma").value==="Otro"){ const b=!document.getElementById("forma_otro").value.trim(); setError("forma_otro",b); if(b)ok=false; }
   if(document.getElementById("plazo").value==="Con plazo"){ const b=!document.getElementById("plazo_otro").value.trim(); setError("plazo_otro",b); if(b)ok=false; }
@@ -574,10 +597,11 @@ function collect(){
   const rubro = v("rubro")==="Otro" ? v("rubro_otro") : v("rubro");
   const forma = v("forma")==="Otro" ? v("forma_otro") : v("forma");
   const plazo = v("plazo")==="Con plazo" ? v("plazo_otro") : v("plazo");
+  const local = v("local")==="Otro" ? v("local_otro") : v("local");
   return {
     quien:v("quien"), nombre:v("nombre"), cuit:v("cuit"), empresa:v("empresa"),
     cel:v("cel"), mail:v("mail"), provincia:v("provincia"), localidad:v("localidad"),
-    rubro, forma, plazo, comentarios:v("comentarios"), calificacion:rating, desc:v("desc"), fecha:new Date().toISOString()
+    rubro, forma, plazo, local, comentarios:v("comentarios"), calificacion:rating, desc:v("desc"), fecha:new Date().toISOString()
   };
 }
 
@@ -667,10 +691,20 @@ function refrescarFiltroRubros(){
   sel.value=actual;
 }
 
+function refrescarFiltroLocales(){
+  const sel=document.getElementById("f-local");
+  const actual=sel.value;
+  const set=new Set(CONFIG.LOCALES.filter(x=>x!=="Todas"));
+  PROVEEDORES.forEach(p=>{ if(p.local && String(p.local).toLowerCase()!=="todas") set.add(p.local); });
+  sel.innerHTML='<option value="">Todas las sucursales</option>';
+  [...set].forEach(v=>{ const o=document.createElement("option"); o.value=v; o.textContent=v; sel.appendChild(o); });
+  sel.value=actual;
+}
+
 async function cargarProveedores(){
   const estado=document.getElementById("busEstado");
   if(DEMO){
-    PROVEEDORES=[]; cargados=true; refrescarFiltroRubros(); render();
+    PROVEEDORES=[]; cargados=true; refrescarFiltroRubros(); refrescarFiltroLocales(); render();
     estado.style.display="block";
     estado.textContent="En modo demo no se leen datos. Abrí el archivo conectado a tu planilla.";
     return;
@@ -681,7 +715,7 @@ async function cargarProveedores(){
     const res=await fetch(CONFIG.APPS_SCRIPT_URL+"?action=list");
     const data=await res.json();
     PROVEEDORES=(data&&data.proveedores)?data.proveedores:[];
-    cargados=true; refrescarFiltroRubros(); render();
+    cargados=true; refrescarFiltroRubros(); refrescarFiltroLocales(); render();
   }catch(e){
     if(cargados){ toast("No se pudo actualizar. Sigo mostrando lo último cargado.", false); render(); }
     else{
@@ -711,9 +745,11 @@ function filtrar(){
   const q=(document.getElementById("q").value||"").toLowerCase().trim();
   const fr=document.getElementById("f-rubro").value;
   const fp=document.getElementById("f-prov").value;
+  const fl=document.getElementById("f-local").value;
   return PROVEEDORES.filter(p=>{
     if(fr && p.rubro!==fr) return false;
     if(fp && p.provincia!==fp) return false;
+    if(fl && p.local!==fl && String(p.local).toLowerCase()!=="todas") return false;
     if(q){
       const txt=((p.nombre||"")+" "+(p.empresa||"")+" "+(p.localidad||"")).toLowerCase();
       if(!txt.includes(q)) return false;
@@ -760,6 +796,7 @@ function render(){
           <div><span class="k">Empresa</span>${esc(p.empresa)||"—"}</div>
           <div><span class="k">Mail</span>${p.mail?'<a href="mailto:'+esc(p.mail)+'">'+esc(p.mail)+'</a>':'—'}</div>
           <div><span class="k">Ubicación</span>${esc(p.localidad)||"—"}${p.provincia?', '+esc(p.provincia):''}</div>
+          <div><span class="k">Local / Obra</span>${esc(p.local)||"—"}</div>
           <div><span class="k">Forma de pago</span>${esc(p.forma)||"—"}</div>
           <div><span class="k">Plazo</span>${esc(p.plazo)||"—"}</div>
           <div><span class="k">CUIT/DNI</span>${esc(p.cuit)||"—"}</div>
@@ -810,7 +847,7 @@ function exportarCSV(){
   if(!PROVEEDORES.length){ toast("No hay datos para exportar.", false); return; }
   const lista=filtrar();
   const cols=[["empresa","Empresa"],["nombre","Nombre"],["cuit","CUIT/DNI"],["cel","Celular"],
-    ["mail","Mail"],["provincia","Provincia"],["localidad","Localidad"],["rubro","Rubro"],
+    ["mail","Mail"],["provincia","Provincia"],["localidad","Localidad"],["local","Local/Obra"],["rubro","Rubro"],
     ["forma","Forma de pago"],["plazo","Plazo"],["calificacion","Calificación"],
     ["comentarios","Comentarios"],["desc","Descripción"],["quien","Quién cargó"],["fecha","Fecha"]];
   const cell=s=>'"'+String(s==null?"":s).replace(/"/g,'""')+'"';
@@ -898,6 +935,7 @@ function editProv(i){
       ${f("mail","Mail",p.mail)}
       ${f("provincia","Provincia",p.provincia)}
       ${f("localidad","Localidad",p.localidad)}
+      ${f("local","Local / Obra",p.local)}
       ${f("rubro","Rubro",p.rubro)}
       ${f("forma","Forma de pago",p.forma)}
       ${f("plazo","Plazo",p.plazo)}
@@ -917,7 +955,7 @@ async function saveProv(i){
   const g=id=>{ const el=document.getElementById("ed-"+id+"-"+i); return el?el.value.trim():""; };
   const datos={ action:"update", key:CONFIG.ADMIN_KEY, fila:p.fila, quien:p.quien,
     nombre:g("nombre"), empresa:g("empresa"), cuit:g("cuit"), cel:g("cel"), mail:g("mail"),
-    provincia:g("provincia"), localidad:g("localidad"), rubro:g("rubro"), forma:g("forma"),
+    provincia:g("provincia"), localidad:g("localidad"), local:g("local"), rubro:g("rubro"), forma:g("forma"),
     plazo:g("plazo"), comentarios:g("comentarios"), desc:g("desc"), calificacion:g("calificacion") };
   try{
     const r=await postJSON(datos);
